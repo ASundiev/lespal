@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@lespal/auth';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 
 export function LoginPage() {
-    const { signIn } = useAuth();
+    const { signIn, authError } = useAuth();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
@@ -62,9 +62,9 @@ export function LoginPage() {
                         Welcome back
                     </h1>
 
-                    {error && (
+                    {(error || authError) && (
                         <div className="bg-red-500/10 border border-red-500/30 rounded-[12px] px-4 py-3 text-red-400 text-sm">
-                            {error}
+                            {error || authError}
                         </div>
                     )}
 

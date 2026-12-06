@@ -110,3 +110,5 @@ export function subscribeToLibrary(onChange, onStatus = () => {}) {
 
     return () => { supabase.removeChannel(channel); };
 }
+
+export const features = { subscribeToLibrary };

@@ -25,3 +25,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Self-hosted app credentials, snapshots, and databases
+/private/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

@@ -7,11 +7,11 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   globalIgnores(['dist']),
   {
-    files: ['scripts/**/*.{js,mjs}', '*.config.js'],
+    files: ['scripts/**/*.{js,mjs}', 'server/**/*.mjs', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['**/*.{js,jsx}'],
+    files: ['**/*.{js,jsx}', 'server/**/*.mjs', 'scripts/pilot*.mjs'],
     extends: [
       js.configs.recommended,
       reactHooks.configs['recommended-latest'],

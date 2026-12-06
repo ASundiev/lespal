@@ -7,12 +7,13 @@ import { AddLessonModal } from "@/components/AddLessonModal";
 import { CopyPlus, Search, ChevronDown, ImageUp, Loader2, LogOut } from 'lucide-react';
 import { CategoryTabs } from "@/components/ui/CategoryTabs";
 import { SongCard } from "@/components/SongCard";
-import { useAuth } from "@/context/AuthContext";
-import * as supabaseApi from "@/lib/supabaseApi";
+import { useAuth } from "@lespal/auth";
+import * as libraryApi from "@lespal/library";
 import { LESPAL_MEMBER_EMAILS, LESPAL_WORKSPACE_ID, isLespalMember } from "@/lib/sharedWorkspace";
 import { readBestLibraryCache, writeLibraryCache } from "@/lib/libraryCache";
 
-const BUILD_ID = "2026-06-23-resilience";
+const PILOT = import.meta.env.MODE === 'pilot';
+const BUILD_ID = PILOT ? 'one-origin-pilot' : '2026-06-23-resilience';
 
 function applyDatabaseChange(rows, payload) {
   const id = payload.new?.id || payload.old?.id;
@@ -29,6 +30,7 @@ function applyDatabaseChange(rows, payload) {
 // SONGS LOGIC (Inline for now)
 // ---------------------------
 const SONG_STATUSES = ["rehearsing", "want", "studied"];
+const songCategory = status => status === "recorded" ? "studied" : status || SONG_STATUSES[0];
 
 async function findArtworkUrl(artist, title) {
   if (!artist && !title) return "";
@@ -42,7 +44,7 @@ async function findArtworkUrl(artist, title) {
   return artwork100.replace(/100x100bb\.jpg$/, "512x512bb.jpg");
 }
 
-function AddSongModal({ open, onClose, onSubmit, initial }) {
+function AddSongModal({ open, onClose, onSubmit, onDelete, initial }) {
   const isEdit = !!initial;
   const [title, setTitle] = useState(initial?.title || "");
   const [artist, setArtist] = useState(initial?.artist || "");
@@ -98,6 +100,20 @@ function AddSongModal({ open, onClose, onSubmit, initial }) {
     }
   };
 
+  const handleDelete = async () => {
+    if (!window.confirm('Delete this song from the shared library?')) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      await onDelete(initial.id, initial.updated_at);
+      onClose();
+    } catch (error) {
+      setSaveError(error?.message || 'Could not delete this song');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (!open) return null;
 
   return (
@@ -105,7 +121,7 @@ function AddSongModal({ open, onClose, onSubmit, initial }) {
       {/* Backdrop with blur */}
       <div
         className="absolute inset-0 bg-[rgba(0,0,0,0.8)] backdrop-blur-md"
-        onClick={() => { reset(); onClose(); }}
+        onClick={() => { if (!saving) { reset(); onClose(); } }}
       />
 
       {/* Modal Card */}
@@ -165,7 +181,7 @@ function AddSongModal({ open, onClose, onSubmit, initial }) {
                   onChange={e => setStatus(e.target.value)}
                   className="w-full appearance-none px-4 py-3 pr-10 rounded-[12px] bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] text-white font-['Inter'] text-[14px] leading-[1.6] focus:outline-none focus:border-[rgba(255,255,255,0.24)] transition-colors cursor-pointer"
                 >
-                  {SONG_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
+                  {(status === 'recorded' ? [...SONG_STATUSES, 'recorded'] : SONG_STATUSES).map(s => <option key={s} value={s}>{s}</option>)}
                 </select>
                 <ChevronDown size={20} className="absolute right-4 top-1/2 -translate-y-1/2 text-[rgba(255,255,255,0.48)] pointer-events-none" />
               </div>
@@ -262,6 +278,11 @@ function AddSongModal({ open, onClose, onSubmit, initial }) {
           {/* Footer Buttons */}
           {saveError && <p role="alert" className="mt-4 text-sm text-red-300">{saveError}</p>}
           <div className="flex items-center justify-end gap-4 mt-6">
+            {isEdit && onDelete && (
+              <Button variant="glass" className="mr-auto text-red-300" disabled={saving} onClick={handleDelete}>
+                Delete song
+              </Button>
+            )}
             <Button variant="glass" disabled={saving} onClick={() => { reset(); onClose(); }}>
               Cancel
             </Button>
@@ -282,6 +303,7 @@ function SongsTab({ items, loading, onEdit }) {
 
   // Aggregate songs by title+artist to dedupe
   const aggregated = useMemo(() => {
+    if (PILOT) return items.map(song => ({ ...song, statuses: [songCategory(song.status)] }));
     const map = new Map();
     const norm = (s) => (s || "").trim().toLowerCase();
     for (const s of items) {
@@ -289,8 +311,7 @@ function SongsTab({ items, loading, onEdit }) {
       if (!map.has(key)) map.set(key, { _key: key, id: s.id || key, title: s.title || "", artist: s.artist || "", status: s.status || SONG_STATUSES[0], statuses: new Set(), artwork_url: s.artwork_url || "", tabs_link: s.tabs_link || "", video_link: s.video_link || "", recording_link: s.recording_link || "", notes: s.notes || "", updated_at: s.updated_at || "" });
       const g = map.get(key);
       if (s.status) {
-        const normalizedStatus = String(s.status) === 'recorded' ? 'studied' : String(s.status);
-        g.statuses.add(normalizedStatus);
+        g.statuses.add(songCategory(s.status));
       }
       if (!g.artwork_url && s.artwork_url) g.artwork_url = s.artwork_url;
       if (!g.tabs_link && s.tabs_link) g.tabs_link = s.tabs_link;
@@ -378,15 +399,16 @@ export default function App() {
   const [tab, setTab] = useState("lessons");
   const [isTabPending, startTabTransition] = useTransition();
   const isMobile = useMediaQuery("(max-width: 768px)");
-  const userIsMember = isLespalMember(user);
+  const userIsMember = PILOT ? Boolean(user) : isLespalMember(user);
 
-  // Always load live Supabase data after auth. A single browser-wide cache was
-  // showing stale/empty lessons to the teacher across hard refreshes.
+  // Read the shared library from the server after authentication.
   const [songs, setSongs] = useState([]);
   const [lessons, setLessons] = useState([]);
   const [loadingSongs, setLoadingSongs] = useState(true);
   const [loadingLessons, setLoadingLessons] = useState(true);
   const [lessonsError, setLessonsError] = useState(null);
+  const [songsError, setSongsError] = useState(null);
+  const [signOutError, setSignOutError] = useState(null);
   const [libraryWarning, setLibraryWarning] = useState(null);
   const [cacheLoadedAt, setCacheLoadedAt] = useState(null);
   const [realtimeStatus, setRealtimeStatus] = useState('CONNECTING');
@@ -394,6 +416,7 @@ export default function App() {
   const lessonsRequestRef = useRef(0);
   const [openLessonModal, setOpenLessonModal] = useState(false);
   const [editingLesson, setEditingLesson] = useState(null);
+  const [lessonCountAtOpen, setLessonCountAtOpen] = useState(null);
   const [openAddSong, setOpenAddSong] = useState(false);
   const [editingSong, setEditingSong] = useState(null);
 
@@ -406,40 +429,39 @@ export default function App() {
     const requestId = ++songsRequestRef.current;
     if (!silent) setLoadingSongs(true);
     try {
-      const s = await supabaseApi.listSongs();
+      const s = await libraryApi.listSongs();
       s.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
       if (requestId === songsRequestRef.current) {
         setSongs(s);
+        setSongsError(null);
       }
-    } catch (supabaseError) {
-      console.warn('Supabase failed:', supabaseError);
-      if (requestId === songsRequestRef.current && silent) {
-        setLibraryWarning('Could not refresh from the database. Showing the last saved copy on this device.');
+    } catch (error) {
+      if (requestId === songsRequestRef.current) {
+        setSongsError(error?.message || 'Could not load songs');
       }
     } finally {
       if (requestId === songsRequestRef.current) setLoadingSongs(false);
     }
   }, []);
 
-  // Load lessons directly from Supabase for the current effective owner.
+  // Load lessons directly from the shared library.
   const loadLessons = useCallback(async ({ silent = false } = {}) => {
     const requestId = ++lessonsRequestRef.current;
     if (!silent) setLoadingLessons(true);
-    setLessonsError(null);
     try {
-      const l = await supabaseApi.listLessons();
+      const l = await libraryApi.listLessons();
       if (requestId === lessonsRequestRef.current) {
         setLessons(l);
+        setLessonsError(null);
         setLibraryWarning(null);
         setCacheLoadedAt(null);
       }
-    } catch (supabaseError) {
-      console.warn('Supabase failed:', supabaseError);
+    } catch (error) {
       if (requestId === lessonsRequestRef.current) {
-        if (silent) {
+        if (silent && !PILOT) {
           setLibraryWarning('Could not refresh from the database. Showing the last saved copy on this device.');
         } else {
-          setLessonsError(supabaseError?.message || 'Could not load lessons');
+          setLessonsError(error?.message || 'Could not load lessons');
         }
       }
     } finally {
@@ -460,7 +482,7 @@ export default function App() {
   // Both accounts load the same permanent shared library.
   useEffect(() => {
     if (user && userIsMember) {
-      const cached = readBestLibraryCache(LESPAL_WORKSPACE_ID);
+      const cached = PILOT ? null : readBestLibraryCache(LESPAL_WORKSPACE_ID);
       if (cached) {
         setSongs(cached.songs);
         setLessons(cached.lessons);
@@ -477,7 +499,7 @@ export default function App() {
   }, [user, userIsMember, loadSongs, loadLessons]);
 
   useEffect(() => {
-    if (!loadingSongs && !loadingLessons) {
+    if (!PILOT && !loadingSongs && !loadingLessons) {
       writeLibraryCache(LESPAL_WORKSPACE_ID, songs, lessons);
     }
   }, [songs, lessons, loadingSongs, loadingLessons]);
@@ -486,9 +508,10 @@ export default function App() {
   // Mutations are also applied immediately below, so the author never waits
   // for the websocket round-trip to see their own change.
   useEffect(() => {
-    if (!userIsMember) return undefined;
+    const { subscribeToLibrary } = libraryApi.features;
+    if (!subscribeToLibrary || !userIsMember) return undefined;
 
-    return supabaseApi.subscribeToLibrary((table, payload) => {
+    return subscribeToLibrary((table, payload) => {
       if (table === 'lessons') {
         setLessons(rows => applyDatabaseChange(rows, payload)
           .sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))));
@@ -503,27 +526,31 @@ export default function App() {
   // unavailable, a lightweight poll keeps both devices convergent.
   useEffect(() => {
     const refreshLibrary = () => {
-      if (document.visibilityState === 'visible') {
+      if (userIsMember && document.visibilityState === 'visible') {
         loadSongs({ silent: true });
         loadLessons({ silent: true });
       }
     };
     document.addEventListener('visibilitychange', refreshLibrary);
     window.addEventListener('pageshow', refreshLibrary);
+    window.addEventListener('online', refreshLibrary);
     return () => {
       document.removeEventListener('visibilitychange', refreshLibrary);
       window.removeEventListener('pageshow', refreshLibrary);
+      window.removeEventListener('online', refreshLibrary);
     };
-  }, [loadSongs, loadLessons]);
+  }, [userIsMember, loadSongs, loadLessons]);
 
   useEffect(() => {
-    if (realtimeStatus === 'SUBSCRIBED') return undefined;
+    if (!userIsMember || realtimeStatus === 'SUBSCRIBED') return undefined;
     const intervalId = window.setInterval(() => {
-      loadSongs({ silent: true });
-      loadLessons({ silent: true });
+      if (!PILOT || document.visibilityState === 'visible') {
+        loadSongs({ silent: true });
+        loadLessons({ silent: true });
+      }
     }, 30000);
     return () => window.clearInterval(intervalId);
-  }, [realtimeStatus, loadSongs, loadLessons]);
+  }, [userIsMember, realtimeStatus, loadSongs, loadLessons]);
 
   // Show loading state
   if (authLoading) {
@@ -555,25 +582,51 @@ export default function App() {
 
   const handleUpsertSong = async (payload) => {
     const saved = payload?.id
-      ? await supabaseApi.updateSong(payload.id, payload)
-      : await supabaseApi.createSong(payload);
+      ? await libraryApi.updateSong(payload.id, payload)
+      : await libraryApi.createSong(payload);
+    ++songsRequestRef.current;
+    setLoadingSongs(false);
     setSongs(rows => applyDatabaseChange(rows, { eventType: 'UPDATE', new: saved, old: {} })
       .sort((a, b) => (a.title || '').localeCompare(b.title || '')));
+    if (PILOT) loadSongs({ silent: true });
     return saved;
   };
 
   const handleUpsertLesson = async (payload) => {
     const saved = payload?.id
-      ? await supabaseApi.updateLesson(payload.id, payload)
-      : await supabaseApi.createLesson(payload);
+      ? await libraryApi.updateLesson(payload.id, payload)
+      : await libraryApi.createLesson(payload);
+    ++lessonsRequestRef.current;
+    setLoadingLessons(false);
     setLessons(rows => applyDatabaseChange(rows, { eventType: 'UPDATE', new: saved, old: {} })
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || ''))));
+    if (PILOT) loadLessons({ silent: true });
     return saved;
   };
 
-  const handleDeleteLesson = async (id) => {
-    await supabaseApi.deleteLesson(id);
+  const handleDeleteLesson = async (id, expectedUpdatedAt) => {
+    await libraryApi.deleteLesson(id, expectedUpdatedAt);
+    ++lessonsRequestRef.current;
+    setLoadingLessons(false);
     setLessons(rows => rows.filter(lesson => lesson.id !== id));
+    if (PILOT) loadLessons({ silent: true });
+  };
+
+  const handleDeleteSong = async (id, expectedUpdatedAt) => {
+    await libraryApi.features.deleteSong(id, expectedUpdatedAt);
+    ++songsRequestRef.current;
+    setLoadingSongs(false);
+    setSongs(rows => rows.filter(song => song.id !== id));
+    loadSongs({ silent: true });
+  };
+
+  const handleSignOut = async () => {
+    setSignOutError(null);
+    try {
+      await signOut();
+    } catch (error) {
+      setSignOutError(error.message);
+    }
   };
 
   return (
@@ -622,7 +675,11 @@ export default function App() {
               size="icon"
               aria-label={tab === 'lessons' ? 'Add lesson' : 'Add song'}
               onClick={() => {
-                if (tab === 'lessons') { setEditingLesson(null); setOpenLessonModal(true); }
+                if (tab === 'lessons') {
+                  setLessonCountAtOpen(lessons[0]?.remaining_lessons ?? null);
+                  setEditingLesson(null);
+                  setOpenLessonModal(true);
+                }
                 else { setEditingSong(null); setOpenAddSong(true); }
               }}
               className="w-[44px] h-[44px] p-[10px]"
@@ -634,7 +691,7 @@ export default function App() {
             <Button
               variant="glass"
               size="icon"
-              onClick={signOut}
+              onClick={handleSignOut}
               className="w-[44px] h-[44px] hover:text-white"
               title="Sign out"
             >
@@ -668,6 +725,7 @@ export default function App() {
       {/* Content */}
       <div className="flex-1 z-10 relative">
         {isTabPending && <div className="sr-only" aria-live="polite">Switching tabs…</div>}
+        {signOutError && <p role="alert" className="mx-auto mt-6 max-w-[720px] px-6 text-red-300">{signOutError}</p>}
         {(libraryWarning || cacheLoadedAt) && (
           <div className="mx-auto mt-6 max-w-[720px] px-6">
             <div className="rounded-2xl border border-amber-300/20 bg-amber-300/10 px-4 py-3 text-sm text-amber-100">
@@ -679,7 +737,7 @@ export default function App() {
           <div className={`w-full flex justify-center ${isMobile ? 'mt-[24px] px-[16px]' : 'mt-[120px] px-[36px]'}`}>
             {loadingLessons ? (
               <div className="text-center text-white/50 py-20">Loading lessons...</div>
-            ) : lessonsError ? (
+            ) : lessonsError && lessons.length === 0 ? (
               <div className="text-center text-white/50 py-20 space-y-3">
                 <div>Could not load lessons: {lessonsError}</div>
                 <div className="text-xs text-white/30 max-w-md mx-auto">
@@ -688,16 +746,28 @@ export default function App() {
                 <button onClick={loadLessons} className="underline text-white/80 hover:text-white">Retry</button>
               </div>
             ) : (
-              <LessonStack lessons={enrichedLessons} isMobile={isMobile} onEdit={(lesson) => { setEditingLesson(lesson); setOpenLessonModal(true); }} />
+              <div className="w-full">
+                {lessonsError && <p role="alert" className="mb-4 text-center text-amber-100">Could not refresh lessons. <button onClick={loadLessons} className="underline">Retry</button></p>}
+                <LessonStack lessons={enrichedLessons} isMobile={isMobile} onEdit={(lesson) => { setEditingLesson(lesson); setOpenLessonModal(true); }} />
+              </div>
             )}
           </div>
         )}
         {tab === 'songs' && (
-          <SongsTab
-            items={songs}
-            loading={loadingSongs}
-            onEdit={(s) => { setEditingSong(s); setOpenAddSong(true); }}
-          />
+          <>
+            {songsError && (
+              <p role="alert" className="mx-auto mt-8 px-6 text-center text-amber-100">
+                Could not refresh songs: {songsError} <button onClick={loadSongs} className="underline">Retry</button>
+              </p>
+            )}
+            {(!songsError || songs.length > 0) && (
+              <SongsTab
+                items={songs}
+                loading={loadingSongs}
+                onEdit={(s) => { setEditingSong(s); setOpenAddSong(true); }}
+              />
+            )}
+          </>
         )}
       </div>
 
@@ -709,12 +779,13 @@ export default function App() {
         onDelete={handleDeleteLesson}
         songs={songs}
         initial={editingLesson}
-        lastLesson={lessons[0]} // Pass latest lesson for calculating remaining
+        lastLessonCount={lessonCountAtOpen}
       />
       <AddSongModal
         open={openAddSong}
         onClose={() => setOpenAddSong(false)}
         onSubmit={handleUpsertSong}
+        onDelete={libraryApi.features.deleteSong ? handleDeleteSong : undefined}
         initial={editingSong}
       />
     </div>

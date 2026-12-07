@@ -1,30 +1,33 @@
-import React, { useState } from 'react';
+import React, { useId, useRef, useState } from 'react';
 import { useAuth } from '@lespal/auth';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from 'lucide-react';
 
 export function LoginPage() {
-    const { signIn, authError } = useAuth();
-    const [email, setEmail] = useState('');
-    const [password, setPassword] = useState('');
+    const { signIn, authError, beginSignIn } = useAuth();
+    const emailId = useId();
+    const passwordId = useId();
+    const submitting = useRef(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (submitting.current) return;
+
         const formData = new FormData(e.currentTarget);
-        const submittedEmail = String(formData.get('email') || email).trim();
-        const submittedPassword = String(formData.get('password') || password);
-        setEmail(submittedEmail);
-        setPassword(submittedPassword);
+        const email = String(formData.get('email') ?? '').trim();
+        const password = String(formData.get('password') ?? '');
+        submitting.current = true;
         setError('');
         setLoading(true);
 
         try {
-            await signIn(submittedEmail, submittedPassword);
+            await signIn(email, password);
         } catch (err) {
             setError(err.message);
         } finally {
+            submitting.current = false;
             setLoading(false);
         }
     };
@@ -33,13 +36,12 @@ export function LoginPage() {
     const inputClass = "px-4 py-3 rounded-[12px] bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] text-white font-['Inter'] text-[14px] leading-[1.6] focus:outline-none focus:border-[rgba(255,255,255,0.24)] transition-colors placeholder:text-[rgba(255,255,255,0.32)]";
 
     return (
-        <div className="min-h-screen bg-[#161616] flex items-center justify-center px-4">
-            {/* Background Blurs */}
-            <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-                <div className="absolute top-[6%] -left-[490px] w-[800px] h-[800px] bg-[radial-gradient(circle,rgba(0,174,239,0.5)_0%,rgba(0,174,239,0)_70%)] blur-[210px] mix-blend-screen opacity-100" />
-                <div className="absolute top-[30%] -right-[490px] w-[800px] h-[800px] bg-[radial-gradient(circle,rgba(102,45,145,0.5)_0%,rgba(102,45,145,0)_70%)] blur-[210px] mix-blend-screen opacity-100" />
-            </div>
-
+        <div
+            className="min-h-screen bg-[#161616] flex items-center justify-center px-4"
+            style={{
+                backgroundImage: 'radial-gradient(ellipse 480px 450px at -12% 44%, rgba(0, 174, 239, 0.24), transparent), radial-gradient(ellipse 480px 450px at 112% 67%, rgba(102, 45, 145, 0.25), transparent)',
+            }}
+        >
             {/* Login Card */}
             <div
                 className="relative z-10 w-full max-w-[400px] rounded-[24px] overflow-hidden"
@@ -57,25 +59,24 @@ export function LoginPage() {
                 </div>
 
                 {/* Form */}
-                <form onSubmit={handleSubmit} className="p-[36px] flex flex-col gap-6">
+                <form onSubmit={handleSubmit} onInput={beginSignIn} className="p-[36px] flex flex-col gap-6">
                     <h1 className="text-white font-['Inter_Tight'] font-semibold text-[24px] text-center">
                         Welcome back
                     </h1>
 
                     {(error || authError) && (
-                        <div className="bg-red-500/10 border border-red-500/30 rounded-[12px] px-4 py-3 text-red-400 text-sm">
+                        <div role="alert" className="bg-red-500/10 border border-red-500/30 rounded-[12px] px-4 py-3 text-red-400 text-sm">
                             {error || authError}
                         </div>
                     )}
 
                     <div className="flex flex-col gap-2">
-                        <label className={labelClass}>Email</label>
+                        <label htmlFor={emailId} className={labelClass}>Email</label>
                         <input
+                            id={emailId}
                             name="email"
                             autoComplete="email"
                             type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
                             required
                             className={inputClass}
                             placeholder="you@example.com"
@@ -83,13 +84,12 @@ export function LoginPage() {
                     </div>
 
                     <div className="flex flex-col gap-2">
-                        <label className={labelClass}>Password</label>
+                        <label htmlFor={passwordId} className={labelClass}>Password</label>
                         <input
+                            id={passwordId}
                             name="password"
                             autoComplete="current-password"
                             type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
                             required
                             minLength={6}
                             className={inputClass}
@@ -97,13 +97,14 @@ export function LoginPage() {
                         />
                     </div>
 
-                    <Button type="submit" disabled={loading} className="w-full h-[48px]">
+                    <Button type="submit" disabled={loading} aria-label="Sign in" className="w-full h-[48px]">
                         {loading ? (
-                            <Loader2 size={20} className="animate-spin" />
+                            <Loader2 aria-hidden="true" size={20} className="animate-spin" />
                         ) : (
                             'Sign in'
                         )}
                     </Button>
+                    <span role="status" className="sr-only">{loading ? 'Signing in…' : ''}</span>
                 </form>
             </div>
         </div>

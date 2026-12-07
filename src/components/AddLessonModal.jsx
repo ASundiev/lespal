@@ -92,7 +92,7 @@ function SongsSelector({ songs, selectedIds, onToggle, isOpen, setIsOpen }) {
     );
 }
 
-export function AddLessonModal({ open, onClose, onSubmit, onDelete, songs, initial, lastLesson }) {
+export function AddLessonModal({ open, onClose, onSubmit, onDelete, songs, initial, lastLessonCount }) {
     const isEdit = !!initial;
     const [date, setDate] = useState(todayDateInput);
     const [notes, setNotes] = useState("");
@@ -112,7 +112,7 @@ export function AddLessonModal({ open, onClose, onSubmit, onDelete, songs, initi
     // Auto-calc remaining
     const [calculatedRemaining, setCalculatedRemaining] = useState(
         initial?.remaining_lessons ||
-        (lastLesson?.remaining_lessons ? Math.max(0, parseInt(lastLesson.remaining_lessons) - 1) : 0)
+        Math.max(0, (parseInt(lastLessonCount, 10) || 0) - 1)
     );
 
     // Initialize form state from the confirmed database row whenever it opens.
@@ -128,13 +128,13 @@ export function AddLessonModal({ open, onClose, onSubmit, onDelete, songs, initi
                 setNotes("");
                 setSelectedSongIds([]);
                 setCalculatedRemaining(
-                    lastLesson?.remaining_lessons ? Math.max(0, parseInt(lastLesson.remaining_lessons) - 1) : 0
+                    Math.max(0, (parseInt(lastLessonCount, 10) || 0) - 1)
                 );
             }
             setSongsDropdownOpen(false);
             setSaveError("");
         }
-    }, [open, initial, lastLesson]);
+    }, [open, initial, lastLessonCount]);
 
     const handleSubmit = async () => {
         setSaving(true);
@@ -161,7 +161,7 @@ export function AddLessonModal({ open, onClose, onSubmit, onDelete, songs, initi
         setSaving(true);
         setSaveError("");
         try {
-            await onDelete(initial.id);
+            await onDelete(initial.id, initial.updated_at);
             onClose();
         } catch (error) {
             setSaveError(error?.message || 'Could not delete this lesson');
@@ -180,7 +180,7 @@ export function AddLessonModal({ open, onClose, onSubmit, onDelete, songs, initi
             {/* Backdrop with blur */}
             <div
                 className="absolute inset-0 bg-[rgba(0,0,0,0.8)] backdrop-blur-md"
-                onClick={onClose}
+                onClick={() => { if (!saving) onClose(); }}
             />
 
             {/* Modal Card */}

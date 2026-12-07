@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { Loader2 } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth } from '@lespal/auth';
 import { LoginPage } from '@/components/LoginPage';
 
 const AuthenticatedApp = lazy(() => import('./App.jsx'));

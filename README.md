@@ -77,3 +77,8 @@ through the separate VPS proxy at
 that URL into the app with `VITE_SUPABASE_PROXY_URL`. If it is not set, the app
 falls back to the existing dynamic proxy hostnames and then the direct Supabase
 URL.
+
+## Self-hosted pilot
+
+The one-origin SQLite pilot has its own build and test commands. See
+[the pilot runbook](deploy/README.md) for local testing, deployment and migration.

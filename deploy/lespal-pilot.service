@@ -1,0 +1,24 @@
+[Unit]
+Description=Lespal pilot
+After=network.target
+
+[Service]
+Type=simple
+User=lespal
+Group=lespal
+WorkingDirectory=/opt/lespal-pilot
+Environment=LESPAL_ORIGIN=https://lespal-pilot.asundiev.com
+Environment=LESPAL_DB=/var/lib/lespal-pilot/lespal.sqlite
+Environment=LESPAL_ACCOUNTS=/var/lib/lespal-pilot/accounts.json
+StateDirectory=lespal-pilot
+StateDirectoryMode=0700
+ExecStart=/usr/bin/node server/index.mjs
+Restart=on-failure
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

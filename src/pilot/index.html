@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Lespal</title>
+    <link rel="stylesheet" href="/src/pilot/entry.css">
+  </head>
+  <body class="dark">
+    <main id="pilot-sign-in">
+      <div class="pilot-card">
+        <header><img src="/logo-dark.svg" alt="Lespal" width="90" height="44"></header>
+        <form id="pilot-login" method="post" action="/api/login">
+          <h1>Welcome back</h1>
+          <p id="pilot-login-error" role="alert" hidden></p>
+          <div class="pilot-field">
+            <label for="pilot-email">Email</label>
+            <input id="pilot-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </div>
+          <div class="pilot-field">
+            <label for="pilot-password">Password</label>
+            <input id="pilot-password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" minlength="6" required>
+          </div>
+          <button type="submit" aria-label="Sign in" disabled>Sign in</button>
+          <span id="pilot-login-status" class="pilot-status" role="status"></span>
+          <noscript><p>Turn on JavaScript to sign in to Lespal.</p></noscript>
+        </form>
+      </div>
+    </main>
+    <main id="pilot-lessons" hidden>
+      <header>
+        <img src="/logo-dark.svg" alt="Lespal" width="90" height="44">
+        <button id="pilot-logout" type="button">Sign out</button>
+      </header>
+      <h1>Lessons</h1>
+      <p id="pilot-lessons-status" role="status"></p>
+      <p id="pilot-lessons-error" role="alert" hidden></p>
+      <div id="pilot-lesson-summary"></div>
+      <button id="pilot-retry" type="button" hidden>Retry workspace</button>
+    </main>
+    <div id="root" hidden></div>
+    <script type="module" src="/src/pilot/main.js"></script>
+  </body>
+</html>

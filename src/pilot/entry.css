@@ -1,0 +1,154 @@
+html {
+  background: #161616;
+  color: white;
+  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+}
+
+#pilot-sign-in,
+#pilot-lessons {
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+#pilot-sign-in:not([hidden]) {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  padding: 16px;
+  background: radial-gradient(ellipse 480px 450px at -12% 44%, #00aeef3d, transparent),
+    radial-gradient(ellipse 480px 450px at 112% 67%, #662d9140, transparent), #161616;
+}
+
+.pilot-card {
+  width: min(100%, 400px);
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 24px;
+  background: linear-gradient(217deg, #191719, #171c1f) padding-box,
+    linear-gradient(268deg, #3f3069, #2e6449) border-box;
+}
+
+.pilot-card header {
+  display: grid;
+  justify-content: center;
+  padding: 16px 24px;
+  border-bottom: 1px solid #2c2a30;
+}
+
+#pilot-login {
+  display: grid;
+  gap: 24px;
+  padding: clamp(22px, 8vw, 36px);
+}
+
+#pilot-sign-in h1,
+#pilot-lessons h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+#pilot-sign-in h1 {
+  text-align: center;
+}
+
+.pilot-field {
+  display: grid;
+  gap: 8px;
+}
+
+.pilot-field label {
+  color: #ffffffa6;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.pilot-field input,
+#pilot-login button,
+#pilot-lessons button {
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 1px solid #ffffff24;
+  border-radius: 12px;
+  color: white;
+  background: #ffffff0a;
+  font: inherit;
+}
+
+.pilot-field input::placeholder {
+  color: #ffffff65;
+}
+
+#pilot-sign-in :focus-visible,
+#pilot-lessons :focus-visible {
+  outline: 2px solid #bcb7ff;
+  outline-offset: 2px;
+}
+
+#pilot-login button {
+  background: #5e5a8c;
+  font-weight: 600;
+}
+
+#pilot-login button:disabled,
+#pilot-lessons button:disabled {
+  opacity: .55;
+}
+
+#pilot-login-error,
+#pilot-lessons-error {
+  margin: 0;
+  border: 1px solid #f8717170;
+  border-radius: 12px;
+  padding: 12px 16px;
+  background: #ef44441a;
+  color: #fca5a5;
+}
+
+.pilot-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+#pilot-lessons {
+  max-width: 780px;
+  margin-inline: auto;
+  padding: 16px;
+}
+
+#pilot-lessons header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 20px;
+}
+
+#pilot-lessons-status {
+  margin: 10px 0;
+  color: #ffffffad;
+}
+
+#pilot-lesson-summary article {
+  border: 1px solid #ffffff24;
+  border-radius: 16px;
+  padding: 18px;
+  background: #ffffff0a;
+}
+
+#pilot-lesson-summary p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

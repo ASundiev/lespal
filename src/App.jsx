@@ -394,7 +394,7 @@ function SongsTab({ items, loading, onEdit }) {
 // ---------------------------
 // APP
 // ---------------------------
-export default function App() {
+export default function App({ initialLibrary, onInitialLessonsReady } = {}) {
   const { user, loading: authLoading, signOut } = useAuth();
   const [tab, setTab] = useState("lessons");
   const [isTabPending, startTabTransition] = useTransition();
@@ -425,11 +425,11 @@ export default function App() {
   };
 
   // Load songs directly from the permanent shared library.
-  const loadSongs = useCallback(async ({ silent = false } = {}) => {
+  const loadSongs = useCallback(async ({ silent = false, initialRequest } = {}) => {
     const requestId = ++songsRequestRef.current;
     if (!silent) setLoadingSongs(true);
     try {
-      const s = await libraryApi.listSongs();
+      const s = await (initialRequest ?? libraryApi.listSongs());
       s.sort((a, b) => (a.title || '').localeCompare(b.title || ''));
       if (requestId === songsRequestRef.current) {
         setSongs(s);
@@ -445,11 +445,11 @@ export default function App() {
   }, []);
 
   // Load lessons directly from the shared library.
-  const loadLessons = useCallback(async ({ silent = false } = {}) => {
+  const loadLessons = useCallback(async ({ silent = false, initialRequest } = {}) => {
     const requestId = ++lessonsRequestRef.current;
     if (!silent) setLoadingLessons(true);
     try {
-      const l = await libraryApi.listLessons();
+      const l = await (initialRequest ?? libraryApi.listLessons());
       if (requestId === lessonsRequestRef.current) {
         setLessons(l);
         setLessonsError(null);
@@ -493,10 +493,14 @@ export default function App() {
         setSongs([]);
         setLessons([]);
       }
-      loadSongs({ silent: Boolean(cached) });
-      loadLessons({ silent: Boolean(cached) });
+      loadSongs({ silent: Boolean(cached), initialRequest: initialLibrary?.songs });
+      loadLessons({ silent: Boolean(cached), initialRequest: initialLibrary?.lessons });
     }
-  }, [user, userIsMember, loadSongs, loadLessons]);
+  }, [user, userIsMember, loadSongs, loadLessons, initialLibrary]);
+
+  useEffect(() => {
+    if (!loadingLessons) onInitialLessonsReady?.();
+  }, [loadingLessons, onInitialLessonsReady]);
 
   useEffect(() => {
     if (!PILOT && !loadingSongs && !loadingLessons) {

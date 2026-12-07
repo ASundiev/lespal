@@ -1,17 +1,18 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
+import { readFileSync } from 'node:fs'
 
 export default defineConfig(({ mode }) => {
   const pilot = mode === 'pilot';
   return {
     plugins: [
       react(),
-      {
-        name: 'lespal-local-fonts',
-        transformIndexHtml(html) {
-          if (pilot) return html.replace(/^\s*<link [^\n]*fonts\.googleapis\.com[^\n]*>\n|^\s*<link [^\n]*fonts\.gstatic\.com[^\n]*>\n/gm, '\n');
-          return html;
+      pilot && {
+        name: 'lespal-pilot-entry',
+        transformIndexHtml: {
+          order: 'pre',
+          handler: () => readFileSync(new URL('./src/pilot/index.html', import.meta.url), 'utf8'),
         },
       },
     ],
@@ -23,6 +24,6 @@ export default defineConfig(({ mode }) => {
       },
     },
     base: './',
-    build: pilot ? { outDir: 'dist/pilot' } : {},
+    build: pilot ? { outDir: 'dist/pilot', manifest: 'assets/pilot-workspace-manifest.json' } : {},
   };
 })
